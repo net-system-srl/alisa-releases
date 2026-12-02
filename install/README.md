@@ -35,7 +35,7 @@ Windows (PowerShell **administrateur**) :
 
 Le proxy écoute par défaut sur **toutes les interfaces, port 5100** : ouvrez ce port (TCP)
 aux agents dans le pare-feu de la machine. Il doit pouvoir joindre le serveur central (port
-5443) et, pour les mises à jour, `github.com` (HTTPS).
+443, à défaut 5443) et, pour les mises à jour, `github.com` (HTTPS).
 
 **Traps SNMP et syslog** (facultatif, activés depuis l'interface : Proxies → « Traps et
 syslog ») : ouvrez aux équipements **UDP 162** (traps) et **UDP/TCP 514** (syslog), ou les
@@ -67,7 +67,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create
 Sur un hôte **Hyper-V**, l'agent standard suffit : ajoutez ensuite un check « Hyper-V » pour
 superviser les machines virtuelles ([`docs/hyperv.md`](../../docs/hyperv.md)).
 
-L'agent doit pouvoir joindre le serveur central (port 5443) pour s'enrôler, puis son proxy
+L'agent doit pouvoir joindre le serveur central (port 443, à défaut 5443) pour s'enrôler, puis son proxy
 (port 5100). Il n'a pas besoin d'accès Internet ensuite : ses mises à jour passent par le proxy.
 
 **État SMART des disques** (facultatif, agent ≥ 0.3.19) : installez smartmontools ≥ 7
