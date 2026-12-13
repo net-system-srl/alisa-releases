@@ -92,6 +92,30 @@ function Install-Binary([string]$Source) {
 }
 
 # Valeurs entre guillemets simples YAML (une apostrophe est doublée).
+# Proxy : port d'écoute des agents ouvert en entrée dans le pare-feu Windows (sinon les
+# agents ne le joignent jamais et restent « Inconnu »). Règle nommée, mise à jour si le port
+# change ; un échec (module NetSecurity absent, stratégie de groupe) est signalé sans bloquer.
+$FirewallRuleName = 'Alisa proxy (agents)'
+function Open-ProxyFirewall([string]$Port) {
+    try {
+        $rule = Get-NetFirewallRule -DisplayName $FirewallRuleName -ErrorAction SilentlyContinue
+        if ($rule) {
+            $rule | Set-NetFirewallRule -Enabled True -Action Allow -Direction Inbound -Profile Any
+            $rule | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -Protocol TCP -LocalPort $Port
+        }
+        else {
+            New-NetFirewallRule -DisplayName $FirewallRuleName -Direction Inbound -Protocol TCP `
+                -LocalPort $Port -Action Allow -Profile Any | Out-Null
+        }
+        Info "Pare-feu Windows : port TCP $Port ouvert aux agents (règle « $FirewallRuleName »)"
+        return $true
+    }
+    catch {
+        Write-Warning "Pare-feu Windows non modifié ($($_.Exception.Message)) : ouvrez le port TCP $Port en entrée."
+        return $false
+    }
+}
+
 function Quote([string]$Value) { "'" + $Value.Replace("'", "''") + "'" }
 
 # Ancienne adresse du serveur central (avant le passage à alisa.re, docs/deployment.md).
@@ -225,6 +249,9 @@ log_level: info
         throw "Le service ne démarre pas. Diagnostic : & '$binPath' run -config '$configPath'"
     }
 
+    $firewallOpen = $false
+    if ($Component -eq 'proxy') { $firewallOpen = Open-ProxyFirewall ($Listen.Split(':')[-1]) }
+
     # --- Code de vérification ------------------------------------------------------------
     $enrollment = $null
     for ($i = 0; $i -lt 20 -and -not $enrollment; $i++) {
@@ -254,7 +281,9 @@ log_level: info
         Write-Host "L'agent doit pouvoir joindre $Server (enrôlement), puis son proxy (port 5100)."
     }
     else {
-        Write-Host "Pensez à ouvrir le port $($Listen.Split(':')[-1]) (TCP) aux agents dans le pare-feu Windows."
+        if (-not $firewallOpen) {
+            Write-Host "Pensez à ouvrir le port $($Listen.Split(':')[-1]) (TCP) aux agents dans le pare-feu Windows."
+        }
         Write-Host "Traps SNMP et syslog (si activés dans l'interface) : ouvrez aussi UDP 162 et UDP/TCP 514 aux équipements."
     }
 }
