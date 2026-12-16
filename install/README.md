@@ -33,8 +33,12 @@ Windows (PowerShell **administrateur**) :
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/net-system-srl/alisa-releases/main/install/install.ps1))) -Component proxy
 ```
 
-Le proxy écoute par défaut sur **toutes les interfaces, port 5100** : ouvrez ce port (TCP)
-aux agents dans le pare-feu de la machine. Il doit pouvoir joindre le serveur central (port
+Le proxy écoute par défaut sur **toutes les interfaces, port 5100**. Il **ouvre lui-même ses
+ports** dans le pare-feu de la machine (ufw, firewalld, pare-feu Windows) : agents (TCP 5100),
+traps SNMP et syslog dès leur activation, Vault et son port supplémentaire ; il le vérifie à
+chaque démarrage, donc après chaque mise à jour (voir [docs/proxy-firewall.md](../../docs/proxy-firewall.md),
+`manage_firewall: false` pour le gérer à la main). Avec un autre pare-feu (iptables, nftables,
+pare-feu matériel), ouvrez ces ports vous-même. Il doit pouvoir joindre le serveur central (port
 443, à défaut 5443) et, pour les mises à jour, `github.com` (HTTPS).
 
 **Traps SNMP et syslog** (facultatif, activés depuis l'interface : Proxies → « Traps et
@@ -191,8 +195,8 @@ Remove-Item 'C:\ProgramData\Alisa\proxy.yaml', 'C:\ProgramData\Alisa\proxy-cache
 Remove-Item 'C:\Program Files\Alisa', 'C:\ProgramData\Alisa' -ErrorAction SilentlyContinue   # si aucun agent sur la machine
 ```
 
-Pensez aussi à refermer dans le pare-feu les ports ouverts pour lui (TCP 5100 par défaut, et
-UDP 162 / UDP-TCP 514 si les traps SNMP ou le syslog étaient activés).
+`uninstall` retire les règles de pare-feu que le proxy avait ajoutées ; celles que vous aviez
+créées vous-même restent en place.
 
 Puis, dans l'interface : **Proxies → le proxy → Supprimer** (rôle admin). Ses agents perdent
 leur proxy et repassent en attente d'association ; leur historique est conservé.

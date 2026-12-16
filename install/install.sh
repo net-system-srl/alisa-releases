@@ -207,6 +207,41 @@ else
     install -m 600 "$TMP/config.yaml" "$CONFIG_PATH"
 fi
 
+# --- Pare-feu du proxy ------------------------------------------------------------------------
+# Le proxy ouvre lui-même ses ports (agents, traps, syslog, Vault) dans ufw ou firewalld, à
+# chaque démarrage donc aussi après chaque mise à jour (docs/proxy-firewall.md) ; ici, on
+# l'attend quelques secondes et on affiche le résultat.
+show_proxy_firewall() {
+    local port="${LISTEN##*:}"
+    if [[ "$OS" == "linux" ]] && command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+        for _ in $(seq 1 10); do
+            ufw status 2>/dev/null | grep -q "^${port}\(/tcp\)\? .*ALLOW" && break
+            sleep 1
+        done
+        if ufw status 2>/dev/null | grep -q "^${port}\(/tcp\)\? .*ALLOW"; then
+            info "Pare-feu (ufw) : port ${port}/tcp ouvert aux agents."
+        else
+            warn "Pare-feu (ufw) : port ${port}/tcp pas encore ouvert ; voir : journalctl -u ${BIN_NAME} | grep pare-feu"
+        fi
+    elif [[ "$OS" == "linux" ]] && command -v firewall-cmd >/dev/null 2>&1 && [[ "$(firewall-cmd --state 2>/dev/null)" == "running" ]]; then
+        for _ in $(seq 1 10); do
+            [[ "$(firewall-cmd --query-port="${port}/tcp" 2>/dev/null)" == "yes" ]] && break
+            sleep 1
+        done
+        if [[ "$(firewall-cmd --query-port="${port}/tcp" 2>/dev/null)" == "yes" ]]; then
+            info "Pare-feu (firewalld) : port ${port}/tcp ouvert aux agents."
+        else
+            warn "Pare-feu (firewalld) : port ${port}/tcp pas encore ouvert ; voir : journalctl -u ${BIN_NAME} | grep pare-feu"
+        fi
+    else
+        echo "Pare-feu : aucun ufw ni firewalld actif. Si un autre pare-feu protège la machine, ouvrez"
+        echo "TCP ${port} aux agents, et UDP 162 (traps) / UDP-TCP 514 (syslog) si activés. Voir docs/events.md."
+        return
+    fi
+    echo "Traps SNMP, syslog et Vault : leurs ports sont ouverts automatiquement dès leur activation"
+    echo "dans l'interface (fiche du proxy), et vérifiés à chaque démarrage et mise à jour du proxy."
+}
+
 # --- Binaire + service -------------------------------------------------------------------------
 if [[ -x "$BIN_PATH" ]]; then
     info "Arrêt du service existant"
@@ -258,9 +293,7 @@ else
     echo "Journaux : log show --predicate 'process == \"${BIN_NAME}\"' --last 10m"
 fi
 if [[ "$COMPONENT" == "proxy" ]]; then
-    echo "Pare-feu : ouvrez le port ${LISTEN##*:} (TCP) aux agents."
-    echo "Traps SNMP et syslog (si activés dans l'interface, fiche du proxy) : ouvrez aussi"
-    echo "UDP 162 (traps) et UDP/TCP 514 (syslog) aux équipements. Voir docs/events.md."
+    show_proxy_firewall
 else
     echo "L'agent doit pouvoir joindre ${SERVER} (enrôlement), puis son proxy (port 5100)."
 fi
