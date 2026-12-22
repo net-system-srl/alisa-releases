@@ -247,6 +247,9 @@ if [[ -x "$BIN_PATH" ]]; then
     info "Arrêt du service existant"
     "$BIN_PATH" stop >/dev/null 2>&1 || true
 fi
+# /usr/local/bin n'existe pas sur un Mac neuf (Apple Silicon sans Homebrew) : install(1)
+# ne crée pas le dossier de destination.
+install -d -m 755 "$(dirname "$BIN_PATH")"
 install -m 755 "$TMP/$ASSET" "$BIN_PATH"
 rm -f "${BIN_PATH}.old" "${BIN_PATH}.failed"
 [[ "$OS" == "darwin" ]] && xattr -d com.apple.quarantine "$BIN_PATH" 2>/dev/null || true
