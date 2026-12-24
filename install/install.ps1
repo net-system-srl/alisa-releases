@@ -17,7 +17,9 @@
  Options : -Server hôte:port (défaut alisa.re:5443), -Version vX.Y.Z
            (défaut : dernière version), -CaFile <CA du serveur central>,
            -Listen ":5100" (proxy), -ProxyTls / -ProxyCaFile <chemin> (agent : le
-           proxy présente un certificat), -ForceConfig (réécrit la configuration).
+           proxy présente un certificat), -ForceConfig (réécrit la configuration),
+           -AllowScripts / -DenyScripts (agent : autorise ou interdit les scripts de
+           la bibliothèque d'Alisa sur cette machine ; interdits par défaut).
 
  Relancer le script met à jour le binaire et redémarre le service, en conservant
  la configuration et l'identité du nœud. Le binaire téléchargé est vérifié avec
@@ -33,7 +35,9 @@ param(
     [string]$CaFile,
     [switch]$ProxyTls,
     [string]$ProxyCaFile,
-    [switch]$ForceConfig
+    [switch]$ForceConfig,
+    [switch]$AllowScripts,
+    [switch]$DenyScripts
 )
 
 $ErrorActionPreference = 'Stop'
@@ -124,6 +128,26 @@ $LegacyServer = 'alisa.netmonitoring.be:5443'
 # Une configuration existante est conservée, sauf son server_address quand l'adresse
 # demandée explicitement (-Server) diffère, ou quand elle vaut encore l'ancienne adresse :
 # sans cela, relancer la commande d'installation garderait alisa.netmonitoring.be.
+# -AllowScripts / -DenyScripts sur une configuration existante : remplace le bloc
+# remote_scripts (ou l'ajoute).
+function Set-RemoteScripts {
+    if ($Component -ne 'agent' -or -not ($AllowScripts -or $DenyScripts)) { return }
+    $value = if ($AllowScripts) { 'true' } else { 'false' }
+    $kept = New-Object System.Collections.Generic.List[string]
+    $skip = $false
+    foreach ($line in [IO.File]::ReadAllLines($configPath)) {
+        if ($line -match '^remote_scripts:') { $skip = $true; continue }
+        if ($skip -and $line -match '^\s') { continue }
+        $skip = $false
+        $kept.Add($line)
+    }
+    $kept.Add('remote_scripts:')
+    $kept.Add("  enabled: $value")
+    [IO.File]::WriteAllText($configPath, (($kept -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
+    $state = if ($AllowScripts) { 'autorisés' } else { 'interdits' }
+    Info "Scripts de la bibliothèque d'Alisa : $state sur cette machine"
+}
+
 function Update-ServerAddress {
     # -Encoding UTF8 : Windows PowerShell 5.1 lirait sinon le fichier (sans BOM) en ANSI.
     $lines = @(Get-Content -LiteralPath $configPath -Encoding UTF8)
@@ -193,6 +217,7 @@ try {
     if ((Test-Path $configPath) -and -not $ForceConfig) {
         Info "Configuration existante conservée : $configPath"
         Update-ServerAddress
+        Set-RemoteScripts
     }
     else {
         $date = Get-Date -Format 'yyyy-MM-dd HH:mm'
@@ -224,6 +249,9 @@ scripts:
   enabled: false
   allowed_commands: []
   allowed_dirs: []
+# Scripts de la bibliothèque d'Alisa (docs/scripts.md) : réglable seulement sur la machine.
+remote_scripts:
+  enabled: $(if ($AllowScripts) { 'true' } else { 'false' })
 log_level: info
 "@
         }

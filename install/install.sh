@@ -27,6 +27,8 @@
 #   --proxy-tls          le proxy présente un certificat (sinon : connexion en clair,
 #                        réservée à un réseau local de confiance)
 #   --proxy-ca-file      CA ayant signé le certificat du proxy (implique --proxy-tls)
+#   --allow-scripts      autorise les scripts de la bibliothèque d'Alisa sur cette machine
+#   --deny-scripts       les interdit (défaut d'une nouvelle installation)
 #
 # Relancer le script met à jour le binaire et redémarre le service, en conservant
 # la configuration et l'identité du nœud (seul server_address est mis à jour s'il
@@ -61,7 +63,7 @@ COMPONENT="$1"; shift
 [[ "$COMPONENT" == "proxy" || "$COMPONENT" == "agent" ]] || usage 1
 
 VERSION="latest" SERVER="$DEFAULT_SERVER" LISTEN=":5100" CA_FILE="" PROXY_CA_FILE=""
-PROXY_TLS=false FORCE_CONFIG=false SERVER_GIVEN=false
+PROXY_TLS=false FORCE_CONFIG=false SERVER_GIVEN=false REMOTE_SCRIPTS=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --version) VERSION="${2:?}"; shift 2 ;;
@@ -71,6 +73,8 @@ while [[ $# -gt 0 ]]; do
         --proxy-tls) PROXY_TLS=true; shift ;;
         --proxy-ca-file) PROXY_CA_FILE="${2:?}"; PROXY_TLS=true; shift 2 ;;
         --force-config) FORCE_CONFIG=true; shift ;;
+        --allow-scripts) REMOTE_SCRIPTS=true; shift ;;
+        --deny-scripts) REMOTE_SCRIPTS=false; shift ;;
         -h|--help) usage 0 ;;
         *) die "Option inconnue : $1 (les anciennes options --token/--key/--proxy n'existent plus)" ;;
     esac
@@ -173,8 +177,27 @@ scripts:
   enabled: false
   allowed_commands: []
   allowed_dirs: []
+# Scripts de la bibliothèque d'Alisa (docs/scripts.md) : réglable seulement sur la machine.
+remote_scripts:
+  enabled: ${REMOTE_SCRIPTS:-false}
 log_level: info
 EOF
+}
+
+# --allow-scripts / --deny-scripts sur une configuration existante : remplace le bloc
+# remote_scripts (ou l'ajoute).
+set_remote_scripts() {
+    [[ -n "$REMOTE_SCRIPTS" && "$COMPONENT" == "agent" ]] || return 0
+    awk -v value="$REMOTE_SCRIPTS" '
+        /^remote_scripts:/ { skip = 1; next }
+        skip && /^[[:space:]]/ { next }
+        { skip = 0; print }
+        END { print "remote_scripts:"; print "  enabled: " value }
+    ' "$CONFIG_PATH" > "$TMP/config.yaml"
+    install -m 600 "$TMP/config.yaml" "$CONFIG_PATH"
+    local state="interdits"
+    [[ "$REMOTE_SCRIPTS" == true ]] && state="autorisés"
+    info "Scripts de la bibliothèque d'Alisa : ${state} sur cette machine"
 }
 
 # Valeur de server_address dans une configuration existante (sans guillemets).
@@ -201,6 +224,7 @@ install -d -m 755 "$CONFIG_DIR"
 if [[ -f "$CONFIG_PATH" ]] && ! $FORCE_CONFIG; then
     info "Configuration existante conservée : $CONFIG_PATH"
     update_server_address
+    set_remote_scripts
 else
     info "Écriture de la configuration : $CONFIG_PATH"
     ( umask 077; "write_${COMPONENT}_config" > "$TMP/config.yaml" )
