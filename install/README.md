@@ -170,6 +170,10 @@ alerte « Hôte injoignable ».
 
 ### Proxy
 
+> Depuis Alisa, le **super administrateur** peut aussi demander au proxy de se désinstaller
+> lui-même (liste **Proxies** › **Désinstaller le proxy**, proxy ≥ 0.3.77, passkey), avec au
+> besoin la suppression des sauvegardes de son rôle Vault ([docs/proxy-uninstall.md](../../docs/proxy-uninstall.md)).
+
 **Avant** : les agents rattachés à ce proxy perdront leur collecte. Réattribuez-les d'abord à un
 autre proxy (fiche de l'hôte → *Réattribuer*) si vous voulez qu'ils restent supervisés. Les données que le
 proxy a encore en tampon (`spool`) et qu'il n'a pas pu transmettre seront perdues : vérifiez
